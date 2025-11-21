@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Portal do Aluno - Carteirinha Digital</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#005ef5">
+
+<style>
+body { font-family: Arial, sans-serif; background: #eef2f7; margin:0; }
+.container { max-width: 450px; margin: 40px auto; background: #fff; padding: 25px; border-radius: 15px; box-shadow: 0 0 20px rgba(0,0,0,0.15);}
+h2 { text-align:center; color:#333; margin-bottom:15px;}
+input, button { width:100%; padding:14px; margin:10px 0; border-radius:8px; border:1px solid #ccc; font-size:15px;}
+button { background:#005ef5; color:#fff; border:none; cursor:pointer; }
+button:hover { background:#0046ba; }
+.logout { background:#d62828 !important; }
+.logout:hover { background:#a11717 !important; }
+table { width:100%; border-collapse: collapse; margin-top:20px;}
+th, td { padding:10px; border-bottom:1px solid #ccc;}
+th { background:#005ef5; color:#fff;}
+.edit { background:#ffaa00 !important;}
+.delete { background:#d62828 !important;}
+#previewImagem { width:130px; height:130px; border-radius:50%; border:3px solid #005ef5; display:block; margin:10px auto; object-fit:cover;}
+.card { background:#005ef5; padding:20px; border-radius:15px; text-align:center; color:white;}
+.card img { width:130px; height:130px; border-radius:50%; border:3px solid #fff; object-fit:cover;}
+#qrcode { background:#fff; padding:10px; border-radius:8px; margin-top:14px; display:inline-block;}
+</style>
+</head>
+<body>
+
+<!-- LOGIN ADMIN -->
+<div class="container" id="loginAdmin">
+<h2>Login Administrativo</h2>
+<input id="userAdmin" placeholder="Usuário">
+<input id="passAdmin" type="password" placeholder="Senha">
+<button onclick="loginAdmin()">Entrar</button>
+<button onclick="showAlunoLogin()">Login do aluno</button>
+</div>
+
+<!-- PAINEL ADMIN -->
+<div class="container" id="painelAdmin" style="display:none;">
+<h2>Cadastrar Aluno</h2>
+<input id="cadRA" placeholder="RA">
+<input id="cadNome" placeholder="Nome">
+<input id="cadCurso" placeholder="Curso">
+<input id="cadSenha" placeholder="Senha">
+<label><b>Foto do aluno:</b></label>
+<input type="file" accept="image/*" id="cadFoto" onchange="previewFoto(event)">
+<img id="previewImagem" src="https://via.placeholder.com/130">
+<button onclick="salvarAluno()">Salvar</button>
+<button class="logout" onclick="logoutAdmin()">Sair</button>
+
+<h2>Alunos Cadastrados</h2>
+<table>
+<thead>
+<tr>
+<th>RA</th>
+<th>Nome</th>
+<th>Ações</th>
+</tr>
+</thead>
+<tbody id="listaAlunos"></tbody>
+</table>
+</div>
+
+<!-- LOGIN ALUNO -->
+<div class="container" id="loginAluno" style="display:none;">
+<h2>Portal do Aluno</h2>
+<input id="loginRA" placeholder="RA">
+<input id="loginSenha" type="password" placeholder="Senha">
+<button onclick="loginAluno()">Entrar</button>
+<button class="logout" onclick="backToAdmin()">Voltar</button>
+</div>
+
+<!-- CARTEIRINHA -->
+<div class="container" id="carteirinha" style="display:none;">
+<h2>Carteirinha Digital</h2>
+<div class="card">
+<img id="fotoAluno">
+<h3 id="nomeAluno"></h3>
+<p id="cursoAluno"></p>
+<p id="raAluno"></p>
+<div id="qrcode"></div>
+<button onclick="gerarPDF()">Baixar Carteirinha em PDF</button>
+</div>
+<button class="logout" onclick="logoutAluno()">Sair</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+// --------- LOCALSTORAGE ---------------
+function getAlunos(){ return JSON.parse(localStorage.getItem("alunos"))||{};}
+function setAlunos(data){ localStorage.setItem("alunos", JSON.stringify(data));}
+
+// --------- LOGIN ADMIN ---------------
+function loginAdmin(){
+if(userAdmin.value==="admin" && passAdmin.value==="admin"){
+loginAdmin.style.display="none";
+painelAdmin.style.display="block";
+listarAlunos();
+}else{ alert("Usuário ou senha incorretos"); }
+}
+function logoutAdmin(){ painelAdmin.style.display="none"; loginAdmin.style.display="block"; }
+function showAlunoLogin(){ loginAdmin.style.display="none"; loginAluno.style.display="block"; }
+function backToAdmin(){ loginAluno.style.display="none"; loginAdmin.style.display="block"; }
+
+// --------- UPLOAD FOTO ---------------
+let fotoBase64="";
+function previewFoto(event){
+const file=event.target.files[0];
+const reader=new FileReader();
+reader.onload=function(e){ fotoBase64=e.target.result; previewImagem.src=fotoBase64; };
+if(file) reader.readAsDataURL(file);
+}
+
+// --------- CRUD ALUNOS ---------------
+function salvarAluno(){
+const ra=cadRA.value;
+const alunos=getAlunos();
+alunos[ra]={ nome:cadNome.value, curso:cadCurso.value, senha:cadSenha.value, foto: fotoBase64 || alunos[ra]?.foto || ""};
+setAlunos(alunos);
+listarAlunos();
+alert("Aluno salvo!");
+}
+function listarAlunos(){
+const alunos=getAlunos();
+listaAlunos.innerHTML="";
+Object.keys(alunos).forEach(ra=>{
+listaAlunos.innerHTML+=`<tr>
+<td>${ra}</td>
+<td>${alunos[ra].nome}</td>
+<td>
+<button class='edit' onclick="editar('${ra}')">Editar</button>
+<button class='delete' onclick="excluir('${ra}')">Excluir</button>
+</td>
+</tr>`;
+});
+}
+function editar(ra){
+const aluno=getAlunos()[ra];
+cadRA.value=ra;
+cadNome.value=aluno.nome;
+cadCurso.value=aluno.curso;
+cadSenha.value=aluno.senha;
+previewImagem.src=aluno.foto;
+fotoBase64=aluno.foto;
+}
+function excluir(ra){
+if(!confirm("Excluir aluno?")) return;
+const alunos=getAlunos();
+delete alunos[ra];
+setAlunos(alunos);
+listarAlunos();
+}
+
+// --------- LOGIN ALUNO ---------------
+function loginAluno(){
+const ra=loginRA.value;
+const senha=loginSenha.value;
+const alunos=getAlunos();
+if(alunos[ra] && alunos[ra].senha===senha){
+loginAluno.style.display="none";
+carteirinha.style.display="block";
+fotoAluno.src=alunos[ra].foto;
+nomeAluno.textContent=alunos[ra].nome;
+cursoAluno.textContent=alunos[ra].curso;
+raAluno.textContent="RA: "+ra;
+qrcode.innerHTML="";
+new QRCode(qrcode,{text:`Aluno: ${alunos[ra].nome} | RA: ${ra}`, width:120, height:120});
+}else{ alert("RA ou senha incorretos"); }
+}
+function logoutAluno(){ carteirinha.style.display="none"; loginAluno.style.display="block"; }
+
+// --------- GERAR PDF ---------------
+async function gerarPDF(){
+const { jsPDF } = window.jspdf;
+const pdf=new jsPDF({orientation:"portrait",unit:"pt",format:"A4"});
+const nome=nomeAluno.textContent;
+const curso=cursoAluno.textContent;
+const ra=raAluno.textContent.replace("RA: ","");
+const foto=fotoAluno.src;
+const qrCanvas=document.querySelector("#qrcode canvas");
+const qrImage=qrCanvas.toDataURL("image/png");
+pdf.setFillColor(0,94,245); pdf.rect(0,0,595,150,"F");
+pdf.setFontSize(24); pdf.setTextColor("#ffffff"); pdf.text("Carteirinha Digital - Aluno",160,50);
+pdf.setFontSize(14); pdf.text("Instituição XYZ",240,75);
+pdf.addImage(foto,"PNG",40,180,140,140);
+pdf.setTextColor("#000000"); pdf.setFontSize(18);
+pdf.text(`Nome: ${nome}`,200,200);
+pdf.text(`Curso: ${curso}`,200,230);
+pdf.text(`RA: ${ra}`,200,260);
+pdf.addImage(qrImage,"PNG",220,300,150,150);
+pdf.setFontSize(12); pdf.text("Documento válido para identificação estudantil",150,500);
+pdf.save(`carteirinha_${ra}.pdf`);
+}
+
+// --------- SERVICE WORKER ---------------
+if("serviceWorker" in navigator){
+navigator.serviceWorker.register("service-worker.js")
+.then(()=>console.log("Service Worker registrado!"))
+.catch(err=>console.log("Erro no Service Worker:",err));
+}
+</script>
+</body>
+</html>
